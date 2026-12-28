@@ -45,7 +45,23 @@ def generate():
     if out and lo-out[-1][1]<=6 and out[-1][2]==k:out[-1][1]=hi
     else:out.append([lo,hi,k])
    start=end
- return out
+ # Recover short, high-confidence notes rejected by the smoothing/minimum
+ # duration gate. Require both independent estimators to agree, and never
+ # overwrite a decoded event. Keep the existing review workflow.
+ occupied=np.zeros(len(n),dtype=bool)
+ for start,end,_ in out: occupied[start:end]=True
+ key=np.rint(np.where(np.isfinite(n),n,0)).astype(int)
+ recover=keep&~occupied&np.isfinite(m)&np.isfinite(n)&(key>=36)&(key<85)&(r>-46)&(c>=.80)&(s>=.65)&(np.abs(m-n)<=.35)&(np.abs(n-key)<=.35)&(np.abs(m-key)<=.45)
+ extra=[]
+ for k in np.unique(key[recover]):
+  for lo,hi in runs(recover&(key==k)):
+   if hi-lo<7: continue
+   # Do not insert a second event immediately adjacent to a decoded
+   # occurrence of the same note (unless syllable review splits it).
+   if any(old_k==k and lo<=end+6 and hi>=start-6 for start,end,old_k in out):
+    continue
+   extra.append([int(lo),int(hi),int(k)])
+ return sorted(out+extra,key=lambda event:event[0])
 import json
 from pathlib import Path
 from scipy.signal import find_peaks
